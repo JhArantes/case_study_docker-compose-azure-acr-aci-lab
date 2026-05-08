@@ -1,0 +1,489 @@
+# Historico seguro de comandos - Docker, Azure CLI, ACR e ACI
+
+Este arquivo contem uma versao sanitizada dos comandos executados durante a pratica.
+Dados sensiveis foram substituidos por placeholders.
+
+Placeholders usados:
+- `<RESOURCE_GROUP>`
+- `<LOCATION>`
+- `<ACR_NAME>`
+- `<ACR_NAME_COM_MAIUSCULAS>`
+- `<ACR_LOGIN_SERVER>`
+- `<IMAGE_NAME>`
+- `<IMAGE_TAG>`
+- `<CONTAINER_NAME>`
+- `<CONTAINER_INSTANCE_NAME>`
+- `<REGISTRY_USERNAME>`
+- `<DNS_LABEL>`
+- `<AZURE_SUBSCRIPTION_ID>`
+- `<AZURE_TENANT_ID>`
+- `<EMAIL_INSTITUCIONAL>`
+- `<PASSWORD>`
+- `<TOKEN>`
+- `<SECRET>`
+- `<ACCESS_KEY>`
+- `<LOCAL_PROJECT_PATH>`
+- `<LOCAL_USER>`
+- `<CONTAINER_ID>`
+- `<IMAGE_DIGEST>`
+
+---
+
+## 1. Verificando Azure CLI
+
+```powershell
+az help
+```
+
+Comando usado para verificar a instalacao da Azure CLI e consultar os grupos de comandos disponiveis.
+
+## 2. Criando Resource Group
+
+```powershell
+az group create --name <RESOURCE_GROUP> --location <LOCATION>
+```
+
+Exemplo da pratica:
+
+```powershell
+az group create --name rg-list-manager --location brazilsouth
+```
+
+Saida sanitizada:
+
+```json
+{
+  "id": "/subscriptions/<AZURE_SUBSCRIPTION_ID>/resourceGroups/<RESOURCE_GROUP>",
+  "location": "<LOCATION>",
+  "name": "<RESOURCE_GROUP>",
+  "properties": {
+    "provisioningState": "Succeeded"
+  },
+  "type": "Microsoft.Resources/resourceGroups"
+}
+```
+
+## 3. Criando Azure Container Registry
+
+Primeira tentativa com erro:
+
+```powershell
+az acr create --resource-group <RESOURCE_GROUP> --name <ACR_NAME_COM_MAIUSCULAS> --sku Basic
+```
+
+Erro:
+
+```text
+argument error: Registry name must use only lowercase.
+```
+
+Causa: o nome do ACR nao pode conter letras maiusculas.
+
+Comando corrigido:
+
+```powershell
+az acr create --resource-group <RESOURCE_GROUP> --name <ACR_NAME> --sku Basic
+```
+
+Saida sanitizada:
+
+```json
+{
+  "id": "/subscriptions/<AZURE_SUBSCRIPTION_ID>/resourceGroups/<RESOURCE_GROUP>/providers/Microsoft.ContainerRegistry/registries/<ACR_NAME>",
+  "location": "<LOCATION>",
+  "loginServer": "<ACR_LOGIN_SERVER>",
+  "name": "<ACR_NAME>",
+  "provisioningState": "Succeeded",
+  "resourceGroup": "<RESOURCE_GROUP>",
+  "sku": {
+    "name": "Basic",
+    "tier": "Basic"
+  }
+}
+```
+
+Login server gerado:
+
+```text
+<ACR_NAME>.azurecr.io
+```
+
+## 4. Login no Azure Container Registry
+
+Comando incorreto:
+
+```powershell
+az acr login --name "loginServer": "<ACR_LOGIN_SERVER>",
+```
+
+Erro: foi colado um trecho do JSON de saida no terminal em vez de usar apenas o nome do registry.
+
+Comando correto:
+
+```powershell
+az acr login --name <ACR_NAME>
+```
+
+Saida esperada:
+
+```text
+Login Succeeded
+```
+
+## 5. Acessando a pasta do projeto
+
+O caminho original foi sanitizado.
+
+Use:
+
+```powershell
+cd <LOCAL_PROJECT_PATH>
+```
+
+Exemplo seguro para este repositorio:
+
+```powershell
+cd projects/getting-started-docker/app
+```
+
+Nao publicar caminhos como:
+
+```text
+C:\Users\<LOCAL_USER>\...
+C:\FIAP\...
+/Users/<LOCAL_USER>/...
+/home/<LOCAL_USER>/...
+```
+
+## 6. Build da imagem Docker
+
+```powershell
+docker build -t <IMAGE_NAME> .
+```
+
+Exemplo da pratica:
+
+```powershell
+docker build -t list-manager .
+```
+
+Resumo da saida:
+
+```text
+[+] Building ...
+FINISHED
+naming to docker.io/library/<IMAGE_NAME>:latest
+```
+
+## 7. Verificando containers
+
+```powershell
+docker ps
+docker ps -a
+```
+
+- `docker ps` mostra apenas containers em execucao.
+- `docker ps -a` mostra todos, inclusive os parados.
+
+Exemplo sanitizado:
+
+```text
+CONTAINER ID   IMAGE          COMMAND        STATUS   PORTS                    NAMES
+<CONTAINER_ID> <IMAGE_NAME>   "<COMMAND>"    Up       0.0.0.0:3000->3000/tcp   <CONTAINER_NAME>
+```
+
+## 8. Rodando o container localmente
+
+```powershell
+docker run --name <CONTAINER_NAME> -d -p 3000:3000 <IMAGE_NAME>
+```
+
+Exemplo da pratica:
+
+```powershell
+docker run --name list-manager -d -p 3000:3000 list-manager
+```
+
+Saida sanitizada:
+
+```text
+<CONTAINER_ID>
+```
+
+## 9. Removendo o container
+
+```powershell
+docker rm <CONTAINER_NAME> -f
+```
+
+Exemplo:
+
+```powershell
+docker rm list-manager -f
+```
+
+Saida:
+
+```text
+<CONTAINER_NAME>
+```
+
+## 10. Criando tag incorreta da imagem
+
+Comando usado inicialmente:
+
+```powershell
+docker tag <IMAGE_NAME> <ACR_NAME>.azure.io/<IMAGE_NAME>:v1
+```
+
+Problema: o dominio estava errado.
+
+Errado:
+
+```text
+azure.io
+```
+
+Correto:
+
+```text
+azurecr.io
+```
+
+## 11. Push com dominio incorreto
+
+```powershell
+docker push <ACR_NAME>.azure.io/<IMAGE_NAME>:v1
+```
+
+Erro sanitizado:
+
+```text
+failed to do request:
+Head "https://<ACR_NAME>.azure.io/v2/<IMAGE_NAME>/blobs/sha256:<IMAGE_DIGEST>":
+lookup <ACR_NAME>.azure.io:
+temporary error during hostname resolution
+```
+
+Causa: o Docker tentou acessar um hostname invalido, porque o dominio do ACR estava incorreto.
+
+## 12. Tentativa de push antes da tag correta
+
+```powershell
+docker push <ACR_LOGIN_SERVER>/<IMAGE_NAME>:v1
+```
+
+Erro:
+
+```text
+tag does not exist: <ACR_LOGIN_SERVER>/<IMAGE_NAME>:v1
+```
+
+Causa: a imagem ainda nao tinha sido marcada localmente com o endereco correto do ACR.
+
+## 13. Criando tag correta
+
+```powershell
+docker tag <IMAGE_NAME> <ACR_LOGIN_SERVER>/<IMAGE_NAME>:v1
+```
+
+Formato correto:
+
+```text
+<registry>/<image>:<tag>
+```
+
+## 14. Push correto para o Azure Container Registry
+
+```powershell
+docker push <ACR_LOGIN_SERVER>/<IMAGE_NAME>:v1
+```
+
+Saida sanitizada:
+
+```text
+The push refers to repository [<ACR_LOGIN_SERVER>/<IMAGE_NAME>]
+<layer_id>: Pushed
+<layer_id>: Pushed
+<IMAGE_TAG>: digest: sha256:<IMAGE_DIGEST> size: <SIZE>
+```
+
+## 15. Removendo a tag local
+
+```powershell
+docker rmi <ACR_LOGIN_SERVER>/<IMAGE_NAME>:v1 -f
+```
+
+Saida:
+
+```text
+Untagged: <ACR_LOGIN_SERVER>/<IMAGE_NAME>:v1
+```
+
+Observacao: esse comando remove a referencia local da imagem, mas nao remove a imagem publicada no ACR.
+
+## 16. Listando repositorios no ACR
+
+```powershell
+az acr repository list --name <ACR_NAME> --output table
+```
+
+Saida esperada:
+
+```text
+Result
+------------
+<IMAGE_NAME>
+```
+
+## 17. Tentativa incorreta de quebrar comando no PowerShell
+
+No historico original, o comando `az container create` foi iniciado e depois continuado em linhas separadas sem usar continuacao adequada. Isso gerou erros como:
+
+```text
+Token 'resource-group' inesperado na expressao ou instrucao.
+MissingExpressionAfterOperator
+```
+
+Aprendizado: no PowerShell, ao quebrar um comando grande em varias linhas, e preciso usar a continuacao correta, como a crase `` ` `` no fim de cada linha.
+
+## 18. Deploy em Azure Container Instances
+
+Comando seguro:
+
+```powershell
+az container create `
+  --resource-group <RESOURCE_GROUP> `
+  --name <CONTAINER_INSTANCE_NAME> `
+  --image <ACR_LOGIN_SERVER>/<IMAGE_NAME>:v1 `
+  --os-type Linux `
+  --cpu 1 `
+  --memory 1 `
+  --registry-login-server <ACR_LOGIN_SERVER> `
+  --registry-username <REGISTRY_USERNAME> `
+  --registry-password <PASSWORD> `
+  --ip-address Public `
+  --dns-name-label <DNS_LABEL> `
+  --ports 3000
+```
+
+Nunca publicar senha real em:
+
+```powershell
+--registry-password <PASSWORD>
+```
+
+Saida sanitizada:
+
+```json
+{
+  "image": "<ACR_LOGIN_SERVER>/<IMAGE_NAME>:v1",
+  "location": "<LOCATION>",
+  "name": "<CONTAINER_INSTANCE_NAME>",
+  "osType": "Linux",
+  "provisioningState": "Succeeded",
+  "resourceGroup": "<RESOURCE_GROUP>",
+  "ipAddress": {
+    "fqdn": "<DNS_LABEL>.<LOCATION>.azurecontainer.io",
+    "type": "Public"
+  }
+}
+```
+
+## 19. Erro de nome invalido no ACI
+
+Uma das tentativas usou um nome com letra maiuscula:
+
+```powershell
+az container create --name <CONTAINER_INSTANCE_NAME_COM_MAIUSCULA> ...
+```
+
+Erro sanitizado:
+
+```text
+InvalidContainerName
+The container name must match the regex '[a-z0-9]([-a-z0-9]*[a-z0-9])?'
+```
+
+Correcao: usar apenas letras minusculas, numeros e hifens no nome da instancia.
+
+## 20. Consultando status da instancia
+
+Para acompanhar o estado da instancia, um comando util e:
+
+```powershell
+az container show `
+  --resource-group <RESOURCE_GROUP> `
+  --name <CONTAINER_INSTANCE_NAME> `
+  --query "{FQDN:ipAddress.fqdn,ProvisioningState:provisioningState,State:instanceView.state}" `
+  --output table
+```
+
+Saida sanitizada:
+
+```text
+FQDN                                 ProvisioningState   State
+-----------------------------------  -----------------   -------
+<DNS_LABEL>.<LOCATION>.azurecontainer.io  Succeeded      Running
+```
+
+## 21. Removendo Azure Container Instance
+
+```powershell
+az container delete `
+  --resource-group <RESOURCE_GROUP> `
+  --name <CONTAINER_INSTANCE_NAME> `
+  --yes
+```
+
+## 22. Resumo do fluxo correto
+
+```powershell
+az group create --name <RESOURCE_GROUP> --location <LOCATION>
+
+az acr create `
+  --resource-group <RESOURCE_GROUP> `
+  --name <ACR_NAME> `
+  --sku Basic
+
+az acr login --name <ACR_NAME>
+
+cd <LOCAL_PROJECT_PATH>
+
+docker build -t <IMAGE_NAME> .
+
+docker run --name <CONTAINER_NAME> -d -p 3000:3000 <IMAGE_NAME>
+
+docker rm <CONTAINER_NAME> -f
+
+docker tag <IMAGE_NAME> <ACR_LOGIN_SERVER>/<IMAGE_NAME>:v1
+
+docker push <ACR_LOGIN_SERVER>/<IMAGE_NAME>:v1
+
+az container create `
+  --resource-group <RESOURCE_GROUP> `
+  --name <CONTAINER_INSTANCE_NAME> `
+  --image <ACR_LOGIN_SERVER>/<IMAGE_NAME>:v1 `
+  --registry-login-server <ACR_LOGIN_SERVER> `
+  --registry-username <REGISTRY_USERNAME> `
+  --registry-password <PASSWORD> `
+  --dns-name-label <DNS_LABEL> `
+  --ports 3000
+```
+
+## 23. Cuidados de seguranca
+
+Nao versionar arquivos com:
+
+- e-mails reais
+- IDs de assinatura Azure
+- senhas
+- tokens
+- secrets
+- credenciais de banco
+- caminhos absolutos da maquina
+- outputs JSON completos com dados pessoais
+- comandos com `--registry-password` preenchido
+
+O arquivo original `codigoCLI.txt` deve ficar fora do Git.
+Apenas este arquivo `codigoCLI.safe.txt` deve ser publicado no repositorio.
